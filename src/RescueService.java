@@ -1,13 +1,19 @@
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 final class RescueService {
     record TeamMatch(RescueTeam team, int workload, boolean local) { }
+    record SearchResult(int incidentId, String worker, List<TeamMatch> teams) { }
     private final Map<Integer, Incident> incidents = new LinkedHashMap<>();
     private final Map<String, RescueTeam> teams = new LinkedHashMap<>();
     private final CsvStore store;
@@ -185,6 +191,34 @@ void updateStatus(int id, Incident.Status target) throws IOException {
     }
     String teamId = target == Incident.Status.PENDING_ASSIGNMENT ? "" : current.teamId();
     saveIncident(current.withStatus(target, teamId));
+}
+
+List<SearchResult> searchPendingConcurrently() throws InterruptedException, ExecutionException {
+    List<Incident> pending = orderedIncidents().stream()
+            .filter(i -> i.status() == Incident.Status.PENDING_ASSIGNMENT).toList();
+    if (pending.isEmpty()) {
+        return List.of();
+    }
+    ExecutorService workers = Executors.newFixedThreadPool(2);
+    try {
+        List<Future<SearchResult>> tasks = new ArrayList<>();
+        // The menu waits here, so the workers only read stable incident and team data.
+        for (Incident incident : pending) {
+            tasks.add(workers.submit(() -> new SearchResult(incident.id(),
+                    Thread.currentThread().getName(), matchesFor(incident.id()))));
+        }
+        List<SearchResult> results = new ArrayList<>();
+        for (Future<SearchResult> task : tasks) {
+            results.add(task.get());
+        }
+        return results;
+    } finally {
+        workers.shutdownNow();
+    }
+}
+
+Path generateReport() throws IOException {
+    return store.saveReport(orderedIncidents(), priorities);
 }
 
 private void saveIncident(Incident changed) throws IOException {
