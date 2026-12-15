@@ -12,6 +12,10 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.function.Function;
 
+private static final String TEAMS = "teams.csv";
+private static final List<String> TEAM_HEADER = List.of("id", "members", "animals",
+        "skills", "equipment", "area", "capacity", "on_duty");
+
 final class CsvStore {
     private final Path directory;
 
@@ -125,4 +129,21 @@ private Path write(String name, List<String> header, List<List<String>> rows) th
         Files.deleteIfExists(temporary);
     }
     return target;
+}
+
+List<RescueTeam> loadTeams() throws IOException {
+    return read(TEAMS, TEAM_HEADER, row -> new RescueTeam(row.get(0),
+            Inputs.list(row.get(1), "Team member", false), RescueTeam.parseAnimals(row.get(2)),
+            Inputs.keywords(row.get(3), "Rescue skill"), Inputs.keywords(row.get(4), "Equipment"),
+            row.get(5), Inputs.positiveInt(row.get(6), "Team capacity"),
+            Inputs.yesNo(row.get(7), "On duty")));
+}
+
+void saveTeams(Collection<RescueTeam> teams) throws IOException {
+    List<List<String>> rows = new ArrayList<>();
+    for (RescueTeam t : teams) {
+        rows.add(List.of(t.id(), joined(t.members()), joined(t.animals()), joined(t.skills()),
+                joined(t.equipment()), t.area(), Integer.toString(t.capacity()), yesNo(t.onDuty())));
+    }
+    write(TEAMS, TEAM_HEADER, rows);
 }
