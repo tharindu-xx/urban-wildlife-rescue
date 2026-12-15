@@ -3,6 +3,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.function.Function;
 
 final class CsvStore {
     private final Path directory;
@@ -58,4 +66,63 @@ final class CsvStore {
     private static String joined(Collection<?> values) {
         return values.stream().map(Object::toString).sorted().collect(Collectors.joining(";"));
     }
+}
+
+private <T> List<T> read(String name, List<String> header,
+                         Function<List<String>, T> toRecord) throws IOException {
+    Path file = directory.resolve(name);
+    List<T> records = new ArrayList<>();
+    if (Files.notExists(file)) {
+        return records;
+    }
+    try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+        String line = reader.readLine();
+        try {
+            if (line == null || !parse(line.replaceFirst("^\uFEFF", "")).equals(header)) {
+                throw new IllegalArgumentException("Unexpected column names.");
+            }
+        } catch (IllegalArgumentException e) {
+            throw new IOException(name + ": invalid or missing CSV header. " + e.getMessage(), e);
+        }
+        int lineNumber = 1;
+        while ((line = reader.readLine()) != null) {
+            lineNumber++;
+            try {
+                List<String> values = parse(line);
+                if (values.size() != header.size()) {
+                    throw new IllegalArgumentException("Expected " + header.size() + " columns.");
+                }
+                records.add(toRecord.apply(values));
+            } catch (IllegalArgumentException e) {
+                throw new IOException(name + ", line " + lineNumber + ": " + e.getMessage(), e);
+            }
+        }
+    }
+    return records;
+}
+
+private Path write(String name, List<String> header, List<List<String>> rows) throws IOException {
+    Files.createDirectories(directory);
+    Path target = directory.resolve(name);
+    Path temporary = Files.createTempFile(directory, name, ".tmp");
+    try {
+        try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+            writer.write(String.join(",", header));
+            writer.newLine();
+            for (List<String> row : rows) {
+                writer.write(row.stream().map(CsvStore::quote).collect(Collectors.joining(",")));
+                writer.newLine();
+            }
+        }
+        // Publish a complete CSV only after all rows have been written.
+        try {
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    } finally {
+        Files.deleteIfExists(temporary);
+    }
+    return target;
 }
