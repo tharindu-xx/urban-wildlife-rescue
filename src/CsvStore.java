@@ -68,40 +68,16 @@ final class CsvStore {
         write(TEAMS, TEAM_HEADER, rows);
     }
 
-    private static List<String> parse(String line) {
-        List<String> fields = new ArrayList<>();
-        StringBuilder field = new StringBuilder();
-        boolean quoted = false;
-        boolean closedQuote = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (quoted) {
-                if (c == '"' && i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                    field.append('"');
-                    i++;
-                } else if (c == '"') {
-                    quoted = false;
-                    closedQuote = true;
-                } else {
-                    field.append(c);
-                }
-            } else if (c == ',') {
-                fields.add(field.toString());
-                field.setLength(0);
-                closedQuote = false;
-            } else if (c == '"' && field.length() == 0 && !closedQuote) {
-                quoted = true;
-            } else if (c == '"' || closedQuote) {
-                throw new IllegalArgumentException("Invalid CSV quote.");
-            } else {
-                field.append(c);
-            }
+    Path saveReport(List<Incident> incidents, PriorityCalculator priorities) throws IOException {
+        List<List<String>> rows = new ArrayList<>();
+        for (Incident i : incidents) {
+            int score = priorities.score(i);
+            rows.add(List.of(Integer.toString(i.id()), i.animal().name(), i.location(),
+                    i.status() == Incident.Status.COMPLETED ? "Completed" : "Pending",
+                    i.status().toString(), priorities.label(score), Integer.toString(score), i.teamId()));
         }
-        if (quoted) {
-            throw new IllegalArgumentException("Unclosed CSV quote.");
-        }
-        fields.add(field.toString());
-        return fields;
+        return write("rescue-report.csv",
+                List.of("id", "animal", "location", "group", "status", "priority", "score", "team"), rows);
     }
 
     private <T> List<T> read(String name, List<String> header,
@@ -161,6 +137,42 @@ final class CsvStore {
             Files.deleteIfExists(temporary);
         }
         return target;
+    }
+
+    private static List<String> parse(String line) {
+        List<String> fields = new ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean quoted = false;
+        boolean closedQuote = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (quoted) {
+                if (c == '"' && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    field.append('"');
+                    i++;
+                } else if (c == '"') {
+                    quoted = false;
+                    closedQuote = true;
+                } else {
+                    field.append(c);
+                }
+            } else if (c == ',') {
+                fields.add(field.toString());
+                field.setLength(0);
+                closedQuote = false;
+            } else if (c == '"' && field.length() == 0 && !closedQuote) {
+                quoted = true;
+            } else if (c == '"' || closedQuote) {
+                throw new IllegalArgumentException("Invalid CSV quote.");
+            } else {
+                field.append(c);
+            }
+        }
+        if (quoted) {
+            throw new IllegalArgumentException("Unclosed CSV quote.");
+        }
+        fields.add(field.toString());
+        return fields;
     }
 
     private static String quote(String value) {
