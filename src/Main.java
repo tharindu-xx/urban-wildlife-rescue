@@ -6,6 +6,7 @@ import java.util.NoSuchElementException;
 import java.util.Scanner;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Function;
 
 public final class Main {
     private record MenuOption(String number, String label) { }
@@ -130,19 +131,24 @@ public final class Main {
     }
 
     private void reportIncident() throws IOException {
-        Incident.AnimalType animal = Inputs.option(ask("Animal (bird/reptile/mammal)"),
-                Incident.AnimalType.class, "animal type");
-        Incident.Condition condition = Inputs.option(ask("Condition (injured/trapped/displaced/abandoned)"),
-                Incident.Condition.class, "animal condition");
-        String location = Inputs.required(ask("Approximate location or district"), "Location");
-        int count = Inputs.positiveInt(ask("Number of animals"), "Animal count");
-        boolean danger = Inputs.yesNo(ask("Immediate danger (yes/no)"), "Immediate danger");
-        Incident.Risk risk = Inputs.option(ask("Environmental risk (low/medium/high)"),
-                Incident.Risk.class, "environmental risk");
-        var skills = Inputs.keywords(ask("Required skills (semicolon-separated, blank for none)"), "Skill");
-        var equipment = Inputs.keywords(ask("Required equipment (semicolon-separated, blank for none)"),
-                "Equipment");
-        String contact = Inputs.required(ask("Reporter phone or email"), "Reporter contact");
+        Incident.AnimalType animal = askValidated("Animal (bird/reptile/mammal)",
+                value -> Inputs.option(value, Incident.AnimalType.class, "animal type"));
+        Incident.Condition condition = askValidated("Condition (injured/trapped/displaced/abandoned)",
+                value -> Inputs.option(value, Incident.Condition.class, "animal condition"));
+        String location = askValidated("Approximate location or district",
+                value -> Inputs.required(value, "Location"));
+        int count = askValidated("Number of animals",
+                value -> Inputs.positiveInt(value, "Animal count"));
+        boolean danger = askValidated("Immediate danger (yes/no)",
+                value -> Inputs.yesNo(value, "Immediate danger"));
+        Incident.Risk risk = askValidated("Environmental risk (low/medium/high)",
+                value -> Inputs.option(value, Incident.Risk.class, "environmental risk"));
+        var skills = askValidated("Required skills (semicolon-separated, blank for none)",
+                value -> Inputs.keywords(value, "Skill"));
+        var equipment = askValidated("Required equipment (semicolon-separated, blank for none)",
+                value -> Inputs.keywords(value, "Equipment"));
+        String contact = askValidated("Reporter phone or email",
+                value -> Inputs.required(value, "Reporter contact"));
         Incident incident = new Incident(service.nextIncidentId(), animal, condition, location, count,
                 danger, risk, skills, equipment, contact, Incident.Status.PENDING_ASSIGNMENT, "");
         service.addIncident(incident);
@@ -176,110 +182,133 @@ public final class Main {
     }
 
     private void registerTeam() throws IOException {
-        String id = Inputs.required(ask("Team ID"), "Team ID");
-        var members = Inputs.list(ask("Team members (semicolon-separated)"), "Member", false);
-        var animals = RescueTeam.parseAnimals(ask("Animal categories (bird;reptile;mammal, select any)"));
-        var skills = Inputs.keywords(ask("Rescue skills (semicolon-separated, blank for none)"), "Skill");
-        var equipment = Inputs.keywords(ask("Available equipment (semicolon-separated, blank for none)"),
-                "Equipment");
-        String area = Inputs.required(ask("Team service area or district"), "Team service area");
-        int capacity = Inputs.positiveInt(ask("Maximum simultaneous incidents"), "Team capacity");
-        boolean onDuty = Inputs.yesNo(ask("Currently on duty (yes/no)"), "On duty");
-        RescueTeam team = new RescueTeam(id, members, animals, skills, equipment, area, capacity, onDuty);
+        String id = askValidated("Team ID", value -> {
+            String teamId = RescueTeam.validateId(value);
+            if (service.teams().stream().anyMatch(team -> team.id().equals(teamId))) {
+                throw new IllegalArgumentException("Team ID " + teamId + " already exists.");
+            }
+            return teamId;
+        });
+        var members = askValidated("Team members (semicolon-separated)",
+                value -> Inputs.list(value, "Member", false));
+    var animals = askValidated("Animal categories (bird;reptile;mammal, select any)",
+            RescueTeam::parseAnimals);
+    var skills = askValidated("Rescue skills (semicolon-separated, blank for none)",
+            value -> Inputs.keywords(value, "Skill"));
+    var equipment = askValidated("Available equipment (semicolon-separated, blank for none)",
+            value -> Inputs.keywords(value, "Equipment"));
+    String area = askValidated("Team service area or district",
+            value -> Inputs.required(value, "Team service area"));
+    int capacity = askValidated("Maximum simultaneous incidents",
+            value -> Inputs.positiveInt(value, "Team capacity"));
+    boolean onDuty = askValidated("Currently on duty (yes/no)",
+            value -> Inputs.yesNo(value, "On duty"));
+    RescueTeam team = new RescueTeam(id, members, animals, skills, equipment, area, capacity, onDuty);
         service.addTeam(team);
         System.out.println("Saved team " + team.id() + ".");
-    }
+}
 
-    private void viewTeams() {
-        if (service.teams().isEmpty()) {
-            System.out.println("No teams registered.");
-        }
-        for (RescueTeam team : service.teams()) {
-            int active = service.workload(team.id());
-            System.out.printf("%s | %s | %s | Workload %d/%d%n",
-                    team.id(), team.status(active), team.area(), active, team.capacity());
-            System.out.printf("  Members: %s | Categories: %s | Skills: %s | Equipment: %s%n",
-                    team.members(), team.animals(), team.skills(), team.equipment());
-        }
+private void viewTeams() {
+    if (service.teams().isEmpty()) {
+        System.out.println("No teams registered.");
     }
-
-    private void changeDuty() throws IOException {
-        String id = ask("Team ID");
-        boolean onDuty = Inputs.yesNo(ask("Set on duty (yes/no)"), "On duty");
-        service.changeDuty(id, onDuty);
-        System.out.println("Team availability saved.");
+    for (RescueTeam team : service.teams()) {
+        int active = service.workload(team.id());
+        System.out.printf("%s | %s | %s | Workload %d/%d%n",
+                team.id(), team.status(active), team.area(), active, team.capacity());
+        System.out.printf("  Members: %s | Categories: %s | Skills: %s | Equipment: %s%n",
+                team.members(), team.animals(), team.skills(), team.equipment());
     }
+}
 
-    private void findAndAssign() throws IOException {
-        boolean foundPending = false;
-        System.out.println("Pending queue (highest priority first)");
-        for (Incident i : service.orderedIncidents()) {
-            if (i.status() == Incident.Status.PENDING_ASSIGNMENT) {
-                printSummary(i);
-                foundPending = true;
-            }
-        }
-        if (!foundPending) {
-            System.out.println("No pending incidents.");
-            return;
-        }
-        int id = incidentId();
-        List<RescueService.TeamMatch> matches = service.matchesFor(id);
-        printMatches(matches);
-        if (!matches.isEmpty()) {
-            String team = ask("Team ID to assign (blank to cancel)");
-            if (!team.isEmpty()) {
-                service.assign(id, team);
-                System.out.printf("Incident %d assigned to %s.%n", id, service.incident(id).teamId());
-            }
+private void changeDuty() throws IOException {
+    String id = ask("Team ID");
+    boolean onDuty = Inputs.yesNo(ask("Set on duty (yes/no)"), "On duty");
+    service.changeDuty(id, onDuty);
+    System.out.println("Team availability saved.");
+}
+
+private void findAndAssign() throws IOException {
+    boolean foundPending = false;
+    System.out.println("Pending queue (highest priority first)");
+    for (Incident i : service.orderedIncidents()) {
+        if (i.status() == Incident.Status.PENDING_ASSIGNMENT) {
+            printSummary(i);
+            foundPending = true;
         }
     }
-
-    private void printMatches(List<RescueService.TeamMatch> matches) {
-        if (matches.isEmpty()) {
-            System.out.println("No suitable team has capacity. Incident stays Pending Assignment.");
-        }
-        for (RescueService.TeamMatch match : matches) {
-            RescueTeam team = match.team();
-            System.out.printf("  %s | %s | Workload %d/%d | Same area: %s%n",
-                    team.id(), team.area(), match.workload(), team.capacity(), yesNo(match.local()));
-        }
+    if (!foundPending) {
+        System.out.println("No pending incidents.");
+        return;
     }
-
-    private void updateStatus() throws IOException {
-        int id = incidentId();
-        System.out.println("Current status: " + service.incident(id).status());
-        Incident.Status status = switch (ask("New status (1 in progress, 2 completed, 3 return to pending)")) {
-            case "1" -> Incident.Status.IN_PROGRESS;
-            case "2" -> Incident.Status.COMPLETED;
-            case "3" -> Incident.Status.PENDING_ASSIGNMENT;
-            default -> throw new IllegalArgumentException("Choose status 1, 2 or 3.");
-        };
-        service.updateStatus(id, status);
-        System.out.printf("Incident %d saved as %s.%n", id, status);
-    }
-
-    private void searchAllPending() throws InterruptedException, ExecutionException {
-        List<RescueService.SearchResult> results = service.searchPendingConcurrently();
-        if (results.isEmpty()) {
-            System.out.println("No pending incidents.");
-        }
-        for (RescueService.SearchResult result : results) {
-            System.out.printf("Incident %d | Worker: %s%n", result.incidentId(), result.worker());
-            printMatches(result.teams());
+    int id = incidentId();
+    List<RescueService.TeamMatch> matches = service.matchesFor(id);
+    printMatches(matches);
+    if (!matches.isEmpty()) {
+        String team = ask("Team ID to assign (blank to cancel)");
+        if (!team.isEmpty()) {
+            service.assign(id, team);
+            System.out.printf("Incident %d assigned to %s.%n", id, service.incident(id).teamId());
         }
     }
+}
 
-    private int incidentId() {
-        return Inputs.positiveInt(ask("Incident ID"), "Incident ID");
+private void printMatches(List<RescueService.TeamMatch> matches) {
+    if (matches.isEmpty()) {
+        System.out.println("No suitable team has capacity. Incident stays Pending Assignment.");
     }
+    for (RescueService.TeamMatch match : matches) {
+        RescueTeam team = match.team();
+        System.out.printf("  %s | %s | Workload %d/%d | Same area: %s%n",
+                team.id(), team.area(), match.workload(), team.capacity(), yesNo(match.local()));
+    }
+}
 
-    private String ask(String label) {
-        System.out.print(label + ": ");
-        return input.nextLine().strip();
-    }
+private void updateStatus() throws IOException {
+    int id = incidentId();
+    System.out.println("Current status: " + service.incident(id).status());
+    Incident.Status status = switch (ask("New status (1 in progress, 2 completed, 3 return to pending)")) {
+        case "1" -> Incident.Status.IN_PROGRESS;
+        case "2" -> Incident.Status.COMPLETED;
+        case "3" -> Incident.Status.PENDING_ASSIGNMENT;
+        default -> throw new IllegalArgumentException("Choose status 1, 2 or 3.");
+    };
+    service.updateStatus(id, status);
+    System.out.printf("Incident %d saved as %s.%n", id, status);
+}
 
-    private static String yesNo(boolean value) {
-        return value ? "yes" : "no";
+private void searchAllPending() throws InterruptedException, ExecutionException {
+    List<RescueService.SearchResult> results = service.searchPendingConcurrently();
+    if (results.isEmpty()) {
+        System.out.println("No pending incidents.");
     }
+    for (RescueService.SearchResult result : results) {
+        System.out.printf("Incident %d | Worker: %s%n", result.incidentId(), result.worker());
+        printMatches(result.teams());
+    }
+}
+
+private int incidentId() {
+    return Inputs.positiveInt(ask("Incident ID"), "Incident ID");
+}
+
+private <T> T askValidated(String label, Function<String, T> validate) {
+    while (true) {
+        String answer = ask(label);
+        try {
+            return validate.apply(answer);
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+}
+
+private String ask(String label) {
+    System.out.print(label + ": ");
+    return input.nextLine().strip();
+}
+
+private static String yesNo(boolean value) {
+    return value ? "yes" : "no";
+}
 }

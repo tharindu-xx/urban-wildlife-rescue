@@ -13,10 +13,7 @@ final class RescueTeam {
 
     RescueTeam(String id, Set<String> members, Set<Incident.AnimalType> animals,
                Set<String> skills, Set<String> equipment, String area, int capacity, boolean onDuty) {
-        this.id = Inputs.required(id, "Team ID").toUpperCase(Locale.ROOT);
-        if (!this.id.matches("[A-Z0-9][A-Z0-9_-]*")) {
-            throw new IllegalArgumentException("Team ID can use letters, digits, hyphens and underscores.");
-        }
+        this.id = validateId(id);
         if (members.isEmpty() || animals.isEmpty()) {
             throw new IllegalArgumentException("A team needs at least one member and one animal category.");
         }
@@ -27,6 +24,14 @@ final class RescueTeam {
         this.area = Inputs.required(area, "Team service area");
         this.capacity = Inputs.positiveInt(Integer.toString(capacity), "Team capacity");
         this.onDuty = onDuty;
+    }
+
+    static String validateId(String value) {
+        String id = Inputs.required(value, "Team ID").toUpperCase(Locale.ROOT);
+        if (!id.matches("[A-Z0-9][A-Z0-9_-]*")) {
+            throw new IllegalArgumentException("Team ID can use letters, digits, hyphens and underscores.");
+        }
+        return id;
     }
 
     static Set<Incident.AnimalType> parseAnimals(String value) {
