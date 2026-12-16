@@ -59,10 +59,6 @@ public final class Main {
                 return;
             } catch (IllegalArgumentException e) {
                 System.out.println("Cannot continue: " + e.getMessage());
-            } catch (IllegalArgumentException e) {
-                System.out.println("Cannot continue: " + e.getMessage());
-            } catch (IOException e) {
-                System.out.println("File operation failed: " + e.getMessage());
             } catch (IOException e) {
                 System.out.println("File operation failed: " + e.getMessage());
             } catch (ExecutionException e) {
