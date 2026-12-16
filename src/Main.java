@@ -40,6 +40,9 @@ public final class Main {
                     case "1" -> reportIncident();
                     case "2" -> viewIncidents();
                     case "3" -> viewIncident();
+                    case "4" -> registerTeam();
+                    case "5" -> viewTeams();
+                    case "6" -> changeDuty();
                     case "0" -> {
                         System.out.println("Goodbye.");
                         return;
@@ -65,7 +68,10 @@ public final class Main {
                 
                 1. Report an incident
                 2. List incidents by priority
-                3. View incident details                
+                3. View incident details
+                4. Register a rescue team
+                5. List rescue teams
+                6. Set team availability                                
                 0. Exit
                 """);
     }
@@ -114,6 +120,41 @@ public final class Main {
     private void printSummary(Incident i) {
         System.out.printf("#%d | %s | %s | %s | %s | Team: %s%n", i.id(),
                 i.animal(), i.location(), service.priority(i), i.status(), i.teamId().isEmpty() ? "-" : i.teamId());
+    }
+
+    private void registerTeam() throws IOException {
+        String id = Inputs.required(ask("Team ID"), "Team ID");
+        var members = Inputs.list(ask("Team members (semicolon-separated)"), "Member", false);
+        var animals = RescueTeam.parseAnimals(ask("Animal categories (bird;reptile;mammal, select any)"));
+        var skills = Inputs.keywords(ask("Rescue skills (semicolon-separated, blank for none)"), "Skill");
+        var equipment = Inputs.keywords(ask("Available equipment (semicolon-separated, blank for none)"),
+                "Equipment");
+        String area = Inputs.required(ask("Team service area or district"), "Team service area");
+        int capacity = Inputs.positiveInt(ask("Maximum simultaneous incidents"), "Team capacity");
+        boolean onDuty = Inputs.yesNo(ask("Currently on duty (yes/no)"), "On duty");
+        RescueTeam team = new RescueTeam(id, members, animals, skills, equipment, area, capacity, onDuty);
+        service.addTeam(team);
+        System.out.println("Saved team " + team.id() + ".");
+    }
+
+    private void viewTeams() {
+        if (service.teams().isEmpty()) {
+            System.out.println("No teams registered.");
+        }
+        for (RescueTeam team : service.teams()) {
+            int active = service.workload(team.id());
+            System.out.printf("%s | %s | %s | Workload %d/%d%n",
+                    team.id(), team.status(active), team.area(), active, team.capacity());
+            System.out.printf("  Members: %s | Categories: %s | Skills: %s | Equipment: %s%n",
+                    team.members(), team.animals(), team.skills(), team.equipment());
+        }
+    }
+
+    private void changeDuty() throws IOException {
+        String id = ask("Team ID");
+        boolean onDuty = Inputs.yesNo(ask("Set on duty (yes/no)"), "On duty");
+        service.changeDuty(id, onDuty);
+        System.out.println("Team availability saved.");
     }
 
     private int incidentId() {
