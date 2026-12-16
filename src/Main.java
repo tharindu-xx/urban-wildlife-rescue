@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.NoSuchElementException;
 import java.util.Scanner;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 
 public final class Main {
     private final Scanner input;
@@ -43,6 +44,10 @@ public final class Main {
                     case "4" -> registerTeam();
                     case "5" -> viewTeams();
                     case "6" -> changeDuty();
+                    case "7" -> findAndAssign();
+                    case "8" -> updateStatus();
+                    case "9" -> searchAllPending();
+                    case "10" -> System.out.println("Report saved to " + service.generateReport());
                     case "0" -> {
                         System.out.println("Goodbye.");
                         return;
@@ -55,10 +60,18 @@ public final class Main {
             } catch (IllegalArgumentException e) {
                 System.out.println("Cannot continue: " + e.getMessage());
             } catch (IllegalArgumentException e) {
-            System.out.println("Cannot continue: " + e.getMessage());
+                System.out.println("Cannot continue: " + e.getMessage());
             } catch (IOException e) {
-            System.out.println("File operation failed: " + e.getMessage());
-        }
+                System.out.println("File operation failed: " + e.getMessage());
+            } catch (IOException e) {
+                System.out.println("File operation failed: " + e.getMessage());
+            } catch (ExecutionException e) {
+                System.out.println("Team search failed: " + e.getCause().getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                System.out.println("Team search interrupted. Goodbye.");
+                return;
+            }
 
         }
     }
@@ -71,7 +84,11 @@ public final class Main {
                 3. View incident details
                 4. Register a rescue team
                 5. List rescue teams
-                6. Set team availability                                
+                6. Set team availability  
+                7. Find and assign a team
+                8. Update incident status    
+                9. Search teams for all pending incidents concurrently      
+                10. Export completed and pending rescue report                                                                    
                 0. Exit
                 """);
     }
@@ -155,6 +172,66 @@ public final class Main {
         boolean onDuty = Inputs.yesNo(ask("Set on duty (yes/no)"), "On duty");
         service.changeDuty(id, onDuty);
         System.out.println("Team availability saved.");
+    }
+
+    private void findAndAssign() throws IOException {
+        boolean foundPending = false;
+        System.out.println("Pending queue (highest priority first)");
+        for (Incident i : service.orderedIncidents()) {
+            if (i.status() == Incident.Status.PENDING_ASSIGNMENT) {
+                printSummary(i);
+                foundPending = true;
+            }
+        }
+        if (!foundPending) {
+            System.out.println("No pending incidents.");
+            return;
+        }
+        int id = incidentId();
+        List<RescueService.TeamMatch> matches = service.matchesFor(id);
+        printMatches(matches);
+        if (!matches.isEmpty()) {
+            String team = ask("Team ID to assign (blank to cancel)");
+            if (!team.isEmpty()) {
+                service.assign(id, team);
+                System.out.printf("Incident %d assigned to %s.%n", id, service.incident(id).teamId());
+            }
+        }
+    }
+
+    private void printMatches(List<RescueService.TeamMatch> matches) {
+        if (matches.isEmpty()) {
+            System.out.println("No suitable team has capacity. Incident stays Pending Assignment.");
+        }
+        for (RescueService.TeamMatch match : matches) {
+            RescueTeam team = match.team();
+            System.out.printf("  %s | %s | Workload %d/%d | Same area: %s%n",
+                    team.id(), team.area(), match.workload(), team.capacity(), yesNo(match.local()));
+        }
+    }
+
+    private void updateStatus() throws IOException {
+        int id = incidentId();
+        System.out.println("Current status: " + service.incident(id).status());
+        Incident.Status status = switch (ask("New status (1 in progress, 2 completed, 3 return to pending)")) {
+            case "1" -> Incident.Status.IN_PROGRESS;
+            case "2" -> Incident.Status.COMPLETED;
+            case "3" -> Incident.Status.PENDING_ASSIGNMENT;
+            default -> throw new IllegalArgumentException("Choose status 1, 2 or 3.");
+        };
+        service.updateStatus(id, status);
+        System.out.printf("Incident %d saved as %s.%n", id, status);
+    }
+
+    private void searchAllPending() throws InterruptedException, ExecutionException {
+        List<RescueService.SearchResult> results = service.searchPendingConcurrently();
+        if (results.isEmpty()) {
+            System.out.println("No pending incidents.");
+        }
+        for (RescueService.SearchResult result : results) {
+            System.out.printf("Incident %d | Worker: %s%n", result.incidentId(), result.worker());
+            printMatches(result.teams());
+        }
     }
 
     private int incidentId() {
