@@ -1,0 +1,4 @@
+id,members,animals,skills,equipment,area,capacity,on_duty
+BIRDS,"Asha;Daniel",BIRD,climbing,"carrier;rope",City Centre,2,yes
+FIELD,"Mina;Ravi","MAMMAL;REPTILE",handling,"carrier;gloves",Riverside,1,yes
+BACKUP,Sam,BIRD,climbing,carrier,West End,1,no

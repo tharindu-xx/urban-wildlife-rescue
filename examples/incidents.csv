@@ -1,0 +1,3 @@
+id,animal,condition,location,count,danger,risk,skills,equipment,contact,status,team
+1,BIRD,TRAPPED,City Centre,2,yes,HIGH,climbing,rope,reporter@example.com,PENDING_ASSIGNMENT,
+2,MAMMAL,DISPLACED,Riverside,1,no,LOW,handling,carrier,demo@example.com,PENDING_ASSIGNMENT,
