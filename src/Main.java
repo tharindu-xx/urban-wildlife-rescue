@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.concurrent.ExecutionException;
 
 public final class Main {
+    private record MenuOption(String number, String label) { }
+
     private final Scanner input;
     private final RescueService service;
 
@@ -34,10 +36,22 @@ public final class Main {
 
     private void run() {
         System.out.println("Urban Wildlife Rescue Coordination System");
+        List<MenuOption> menu = chooseMenu();
+        if (menu.isEmpty()) {
+            System.out.println("\nInput ended. Goodbye.");
+            return;
+        }
+
         while (true) {
-            printMenu();
+            printMenu(menu);
             try {
-                switch (ask("Choice")) {
+                String choice = ask("Choice");
+                if (!choice.equals("0") && menu.stream().noneMatch(option -> option.number().equals(choice))) {
+                    System.out.println("Choose one of the options shown in your menu.");
+                    continue;
+                }
+
+                switch (choice) {
                     case "1" -> reportIncident();
                     case "2" -> viewIncidents();
                     case "3" -> viewIncident();
@@ -52,7 +66,6 @@ public final class Main {
                         System.out.println("Goodbye.");
                         return;
                     }
-                    default -> System.out.println("Choose a menu number from 0 to 10.");
                 }
             } catch (NoSuchElementException e) {
                 System.out.println("\nInput ended. Goodbye.");
@@ -72,21 +85,48 @@ public final class Main {
         }
     }
 
-    private void printMenu() {
+    private List<MenuOption> chooseMenu() {
         System.out.println("""
-                
-                1. Report an incident
-                2. List incidents by priority
-                3. View incident details
-                4. Register a rescue team
-                5. List rescue teams
-                6. Set team availability  
-                7. Find and assign a team
-                8. Update incident status    
-                9. Search teams for all pending incidents concurrently      
-                10. Export completed and pending rescue report                                                                    
-                0. Exit
+                Select your role
+                1. Rescue team
+                2. Rescue coordinator
+                3. Reporter
                 """);
+        while (true) {
+            System.out.print("Role: ");
+            if (!input.hasNextLine()) {
+                return List.of();
+            }
+            switch (input.nextLine().strip()) {
+                case "1" -> {
+                    return List.of(
+                            new MenuOption("2", "List incidents by priority"),
+                            new MenuOption("3", "View incident details"),
+                            new MenuOption("8", "Update incident status"));
+                }
+                case "2" -> {
+                    return List.of(
+                            new MenuOption("4", "Register a rescue team"),
+                            new MenuOption("5", "List rescue teams"),
+                            new MenuOption("6", "Set team availability"),
+                            new MenuOption("7", "Find and assign a team"),
+                            new MenuOption("9", "Search teams for all pending incidents concurrently"),
+                            new MenuOption("10", "Export completed and pending rescue report"));
+                }
+                case "3" -> {
+                    return List.of(new MenuOption("1", "Report an incident"));
+                }
+                default -> System.out.println("Choose role 1, 2 or 3.");
+            }
+        }
+    }
+
+    private void printMenu(List<MenuOption> menu) {
+        System.out.println();
+        for (MenuOption option : menu) {
+            System.out.println(option.number() + ". " + option.label());
+        }
+        System.out.println("0. Exit");
     }
 
     private void reportIncident() throws IOException {
