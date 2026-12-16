@@ -1,7 +1,28 @@
-
 import java.util.Set;
 
 final class Incident {
+    enum AnimalType { BIRD, REPTILE, MAMMAL }
+    enum Condition { INJURED, TRAPPED, DISPLACED, ABANDONED }
+    enum Risk { LOW, MEDIUM, HIGH }
+
+    enum Status {
+        PENDING_ASSIGNMENT("Pending Assignment"),
+        ASSIGNED("Assigned"),
+        IN_PROGRESS("In Progress"),
+        COMPLETED("Completed");
+
+        private final String label;
+
+        Status(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
     private final int id;
     private final AnimalType animal;
     private final Condition condition;
@@ -15,113 +36,45 @@ final class Incident {
     private final Status status;
     private final String teamId;
 
-    Incident(int var1, AnimalType var2, Condition var3, String var4, int var5, boolean var6, Risk var7, Set<String> var8, Set<String> var9, String var10, Status var11, String var12) {
-        this.id = Inputs.positiveInt(Integer.toString(var1), "Incident ID");
-        this.animal = var2;
-        this.condition = var3;
-        this.location = Inputs.required(var4, "Location");
-        this.animalCount = Inputs.positiveInt(Integer.toString(var5), "Animal count");
-        this.immediateDanger = var6;
-        this.risk = var7;
-        this.skills = Set.copyOf(var8);
-        this.equipment = Set.copyOf(var9);
-        this.contact = Inputs.required(var10, "Reporter contact");
-        this.status = var11;
-        this.teamId = var12;
-        if (var11 == Incident.Status.PENDING_ASSIGNMENT != var12.isEmpty()) {
+    Incident(int id, AnimalType animal, Condition condition, String location, int animalCount,
+             boolean immediateDanger, Risk risk, Set<String> skills, Set<String> equipment,
+             String contact, Status status, String teamId) {
+        this.id = Inputs.positiveInt(Integer.toString(id), "Incident ID");
+        this.animal = animal;
+        this.condition = condition;
+        this.location = Inputs.required(location, "Location");
+        this.animalCount = Inputs.positiveInt(Integer.toString(animalCount), "Animal count");
+        this.immediateDanger = immediateDanger;
+        this.risk = risk;
+        this.skills = Set.copyOf(skills);
+        this.equipment = Set.copyOf(equipment);
+        this.contact = Inputs.required(contact, "Reporter contact");
+        this.status = status;
+        this.teamId = teamId;
+        if ((status == Status.PENDING_ASSIGNMENT) != teamId.isEmpty()) {
             throw new IllegalArgumentException("Incident status and team ID do not agree.");
         }
     }
 
-    Incident withStatus(Status var1, String var2) {
-        return new Incident(this.id, this.animal, this.condition, this.location, this.animalCount, this.immediateDanger, this.risk, this.skills, this.equipment, this.contact, var1, var2);
+    Incident withStatus(Status newStatus, String newTeamId) {
+        return new Incident(id, animal, condition, location, animalCount, immediateDanger, risk,
+                skills, equipment, contact, newStatus, newTeamId);
     }
 
     boolean isActive() {
-        return this.status == Incident.Status.ASSIGNED || this.status == Incident.Status.IN_PROGRESS;
+        return status == Status.ASSIGNED || status == Status.IN_PROGRESS;
     }
 
-    int id() {
-        return this.id;
-    }
-
-    AnimalType animal() {
-        return this.animal;
-    }
-
-    Condition condition() {
-        return this.condition;
-    }
-
-    String location() {
-        return this.location;
-    }
-
-    int animalCount() {
-        return this.animalCount;
-    }
-
-    boolean immediateDanger() {
-        return this.immediateDanger;
-    }
-
-    Risk risk() {
-        return this.risk;
-    }
-
-    Set<String> skills() {
-        return this.skills;
-    }
-
-    Set<String> equipment() {
-        return this.equipment;
-    }
-
-    String contact() {
-        return this.contact;
-    }
-
-    Status status() {
-        return this.status;
-    }
-
-    String teamId() {
-        return this.teamId;
-    }
-
-    static enum AnimalType {
-        BIRD,
-        REPTILE,
-        MAMMAL;
-    }
-
-    static enum Condition {
-        INJURED,
-        TRAPPED,
-        DISPLACED,
-        ABANDONED;
-    }
-
-    static enum Risk {
-        LOW,
-        MEDIUM,
-        HIGH;
-    }
-
-    static enum Status {
-        PENDING_ASSIGNMENT("Pending Assignment"),
-        ASSIGNED("Assigned"),
-        IN_PROGRESS("In Progress"),
-        COMPLETED("Completed");
-
-        private final String label;
-
-        private Status(String var3) {
-            this.label = var3;
-        }
-
-        public String toString() {
-            return this.label;
-        }
-    }
+    int id() { return id; }
+    AnimalType animal() { return animal; }
+    Condition condition() { return condition; }
+    String location() { return location; }
+    int animalCount() { return animalCount; }
+    boolean immediateDanger() { return immediateDanger; }
+    Risk risk() { return risk; }
+    Set<String> skills() { return skills; }
+    Set<String> equipment() { return equipment; }
+    String contact() { return contact; }
+    Status status() { return status; }
+    String teamId() { return teamId; }
 }

@@ -14,6 +14,7 @@ import java.util.concurrent.Future;
 final class RescueService {
     record TeamMatch(RescueTeam team, int workload, boolean local) { }
     record SearchResult(int incidentId, String worker, List<TeamMatch> teams) { }
+
     private final Map<Integer, Incident> incidents = new LinkedHashMap<>();
     private final Map<String, RescueTeam> teams = new LinkedHashMap<>();
     private final CsvStore store;
@@ -152,85 +153,85 @@ final class RescueService {
                 && team.skills().containsAll(incident.skills())
                 && team.equipment().containsAll(incident.equipment());
     }
-}
 
-void assign(int id, String teamId) throws IOException {
-    Incident incident = incident(id);
-    RescueTeam team = team(teamId);
-    if (incident.status() != Incident.Status.PENDING_ASSIGNMENT) {
-        throw new IllegalArgumentException("Only pending incidents can be assigned.");
-    }
-    if (!team.onDuty()) {
-        throw new IllegalArgumentException("Team " + team.id() + " is unavailable.");
-    }
-    if (workload(team.id()) >= team.capacity()) {
-        throw new IllegalArgumentException("Team " + team.id() + " is at capacity.");
-    }
-    if (!team.animals().contains(incident.animal())) {
-        throw new IllegalArgumentException("The team cannot handle this animal category.");
-    }
-    if (!team.skills().containsAll(incident.skills())) {
-        throw new IllegalArgumentException("The team lacks a required rescue skill.");
-    }
-    if (!team.equipment().containsAll(incident.equipment())) {
-        throw new IllegalArgumentException("The team lacks required equipment.");
-    }
-    saveIncident(incident.withStatus(Incident.Status.ASSIGNED, team.id()));
-}
-
-void updateStatus(int id, Incident.Status target) throws IOException {
-    Incident current = incident(id);
-    boolean allowed = switch (current.status()) {
-        case ASSIGNED -> target == Incident.Status.IN_PROGRESS || target == Incident.Status.COMPLETED
-                || target == Incident.Status.PENDING_ASSIGNMENT;
-        case IN_PROGRESS -> target == Incident.Status.COMPLETED || target == Incident.Status.PENDING_ASSIGNMENT;
-        case PENDING_ASSIGNMENT, COMPLETED -> false;
-    };
-    if (!allowed) {
-        throw new IllegalArgumentException("Cannot move from " + current.status() + " to " + target + ".");
-    }
-    String teamId = target == Incident.Status.PENDING_ASSIGNMENT ? "" : current.teamId();
-    saveIncident(current.withStatus(target, teamId));
-}
-
-List<SearchResult> searchPendingConcurrently() throws InterruptedException, ExecutionException {
-    List<Incident> pending = orderedIncidents().stream()
-            .filter(i -> i.status() == Incident.Status.PENDING_ASSIGNMENT).toList();
-    if (pending.isEmpty()) {
-        return List.of();
-    }
-    ExecutorService workers = Executors.newFixedThreadPool(2);
-    try {
-        List<Future<SearchResult>> tasks = new ArrayList<>();
-        // The menu waits here, so the workers only read stable incident and team data.
-        for (Incident incident : pending) {
-            tasks.add(workers.submit(() -> new SearchResult(incident.id(),
-                    Thread.currentThread().getName(), matchesFor(incident.id()))));
+    void assign(int id, String teamId) throws IOException {
+        Incident incident = incident(id);
+        RescueTeam team = team(teamId);
+        if (incident.status() != Incident.Status.PENDING_ASSIGNMENT) {
+            throw new IllegalArgumentException("Only pending incidents can be assigned.");
         }
-        List<SearchResult> results = new ArrayList<>();
-        for (Future<SearchResult> task : tasks) {
-            results.add(task.get());
+        if (!team.onDuty()) {
+            throw new IllegalArgumentException("Team " + team.id() + " is unavailable.");
         }
-        return results;
-    } finally {
-        workers.shutdownNow();
+        if (workload(team.id()) >= team.capacity()) {
+            throw new IllegalArgumentException("Team " + team.id() + " is at capacity.");
+        }
+        if (!team.animals().contains(incident.animal())) {
+            throw new IllegalArgumentException("The team cannot handle this animal category.");
+        }
+        if (!team.skills().containsAll(incident.skills())) {
+            throw new IllegalArgumentException("The team lacks a required rescue skill.");
+        }
+        if (!team.equipment().containsAll(incident.equipment())) {
+            throw new IllegalArgumentException("The team lacks required equipment.");
+        }
+        saveIncident(incident.withStatus(Incident.Status.ASSIGNED, team.id()));
     }
-}
 
-Path generateReport() throws IOException {
-    return store.saveReport(orderedIncidents(), priorities);
-}
+    void updateStatus(int id, Incident.Status target) throws IOException {
+        Incident current = incident(id);
+        boolean allowed = switch (current.status()) {
+            case ASSIGNED -> target == Incident.Status.IN_PROGRESS || target == Incident.Status.COMPLETED
+                    || target == Incident.Status.PENDING_ASSIGNMENT;
+            case IN_PROGRESS -> target == Incident.Status.COMPLETED || target == Incident.Status.PENDING_ASSIGNMENT;
+            case PENDING_ASSIGNMENT, COMPLETED -> false;
+        };
+        if (!allowed) {
+            throw new IllegalArgumentException("Cannot move from " + current.status() + " to " + target + ".");
+        }
+        String teamId = target == Incident.Status.PENDING_ASSIGNMENT ? "" : current.teamId();
+        saveIncident(current.withStatus(target, teamId));
+    }
 
-private void saveIncident(Incident changed) throws IOException {
-    Map<Integer, Incident> updated = new LinkedHashMap<>(incidents);
-    updated.put(changed.id(), changed);
-    store.saveIncidents(updated.values());
-    incidents.put(changed.id(), changed);
-}
+    List<SearchResult> searchPendingConcurrently() throws InterruptedException, ExecutionException {
+        List<Incident> pending = orderedIncidents().stream()
+                .filter(i -> i.status() == Incident.Status.PENDING_ASSIGNMENT).toList();
+        if (pending.isEmpty()) {
+            return List.of();
+        }
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<SearchResult>> tasks = new ArrayList<>();
+            // The menu waits here, so the workers only read stable incident and team data.
+            for (Incident incident : pending) {
+                tasks.add(workers.submit(() -> new SearchResult(incident.id(),
+                        Thread.currentThread().getName(), matchesFor(incident.id()))));
+            }
+            List<SearchResult> results = new ArrayList<>();
+            for (Future<SearchResult> task : tasks) {
+                results.add(task.get());
+            }
+            return results;
+        } finally {
+            workers.shutdownNow();
+        }
+    }
 
-private void saveTeam(RescueTeam changed) throws IOException {
-    Map<String, RescueTeam> updated = new LinkedHashMap<>(teams);
-    updated.put(changed.id(), changed);
-    store.saveTeams(updated.values());
-    teams.put(changed.id(), changed);
+    Path generateReport() throws IOException {
+        return store.saveReport(orderedIncidents(), priorities);
+    }
+
+    private void saveIncident(Incident changed) throws IOException {
+        Map<Integer, Incident> updated = new LinkedHashMap<>(incidents);
+        updated.put(changed.id(), changed);
+        store.saveIncidents(updated.values());
+        incidents.put(changed.id(), changed);
+    }
+
+    private void saveTeam(RescueTeam changed) throws IOException {
+        Map<String, RescueTeam> updated = new LinkedHashMap<>(teams);
+        updated.put(changed.id(), changed);
+        store.saveTeams(updated.values());
+        teams.put(changed.id(), changed);
+    }
 }
